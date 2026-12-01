@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#14151a">
+<title>NodeFlow</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="wordmark">NodeFlow</span>
+    <span class="version">v1.0</span>
+  </div>
+  <label class="filebox">
+    <span class="sr">Open file</span>
+    <input id="fileName" type="text" value="main.nf" readonly aria-label="Open file" title="Use the file explorer to rename or switch files">
+  </label>
+  <span id="saveState" class="savestate" data-state="saved">Saved</span>
+  <span id="modeBadge" class="mode-badge" hidden>Debug mode</span>
+  <button class="btn ghost" data-action="settings" type="button">Settings</button>
+</header>
+
+<nav class="toolbar" aria-label="Toolbar">
+  <button id="runBtn" class="btn primary" data-action="run" type="button">Run</button>
+  <button id="runStop" class="btn danger" data-action="run-stop" type="button" hidden>Stop</button>
+  <button id="runFileBtn" class="btn" data-action="run-file" type="button">Run file</button>
+  <button id="debugBtn" class="btn" data-action="debug" type="button">Debug</button>
+  <button class="btn" data-action="toggle-explorer" type="button">Files</button>
+  <button class="btn" data-action="new" type="button">New file</button>
+  <button class="btn" data-action="open" type="button">Open</button>
+  <button class="btn" data-action="save" type="button">Save</button>
+  <button class="btn" data-action="download" type="button">Download</button>
+  <button class="btn" data-action="import" type="button">Import</button>
+  <button class="btn" data-action="project" type="button">Project</button>
+  <button class="btn" data-action="examples" type="button">Examples</button>
+  <button class="btn" data-action="reset" type="button">Reset example</button>
+  <button class="btn" data-action="docs" type="button">Help</button>
+  <button class="btn" data-action="tests" type="button">Run Tests</button>
+  <input id="importInput" type="file" hidden>
+</nav>
+
+<section id="debugBar" class="debugbar" aria-label="Debugger controls" hidden>
+  <div class="dbg-top">
+    <span class="dbg-badge">DEBUG</span>
+    <span id="dbgStatus" class="dbg-status" role="status" aria-live="polite"></span>
+  </div>
+  <div class="dbg-buttons">
+    <button id="dbgContinue" class="btn small" data-action="dbg-continue" type="button">Continue</button>
+    <button id="dbgPause" class="btn small" data-action="dbg-pause" type="button">Pause</button>
+    <button id="dbgOver" class="btn small" data-action="dbg-over" type="button">Step over</button>
+    <button id="dbgInto" class="btn small" data-action="dbg-into" type="button">Step into</button>
+    <button id="dbgOut" class="btn small" data-action="dbg-out" type="button">Step out</button>
+    <button id="dbgRestart" class="btn small" data-action="dbg-restart" type="button">Restart</button>
+    <button id="dbgStop" class="btn small danger" data-action="dbg-stop" type="button">Stop</button>
+    <button id="dbgClose" class="btn small" data-action="dbg-close" type="button">Close</button>
+  </div>
+</section>
+
+<main class="workspace" data-explorer="closed">
+  <aside id="explorer" class="explorer" aria-label="Project files">
+    <div class="ex-head">
+      <div class="ex-title">
+        <span class="ex-label">Project</span>
+        <button id="projectName" class="ex-name" type="button" data-action="project"></button>
+      </div>
+      <button class="btn small" data-action="toggle-explorer" type="button">Hide</button>
+    </div>
+    <div id="projectState" class="ex-state"></div>
+    <div id="fileTree" class="ex-files"></div>
+    <div class="ex-actions">
+      <button class="btn small" data-action="new-file" type="button">New file</button>
+      <button class="btn small" data-action="save" type="button">Save project</button>
+    </div>
+  </aside>
+  <section class="pane editor-pane" aria-label="Editor">
+    <div class="editor">
+      <div id="gutter" class="gutter" title="Tap a line number to set or remove a breakpoint"><div class="gutter-box"><pre id="gutterInner"></pre><div id="bpMarks"></div></div></div>
+      <div class="editor-body">
+        <div id="curLine" class="curline" hidden></div>
+        <pre id="hl" class="layer" aria-hidden="true"></pre>
+        <textarea id="code" class="layer" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="NodeFlow source code"></textarea>
+        <div id="emptyEditor" class="editor-empty" hidden>
+          <strong>No file is open</strong>
+          <span>This project has no files. Create one to start writing NodeFlow.</span>
+          <button class="btn primary" data-action="new-file" type="button">New file</button>
+        </div>
+      </div>
+    </div>
+    <div class="keys" aria-label="Symbol keys">
+      <button type="button" data-action="insert" data-text="tab">Tab</button>
+      <button type="button" data-action="insert" data-text="{">{</button>
+      <button type="button" data-action="insert" data-text="}">}</button>
+      <button type="button" data-action="insert" data-text=".">.</button>
+      <button type="button" data-action="insert" data-text=":">:</button>
+      <button type="button" data-action="insert" data-text="[">[</button>
+      <button type="button" data-action="insert" data-text="]">]</button>
+      <button type="button" data-action="insert" data-text="(">(</button>
+      <button type="button" data-action="insert" data-text=")">)</button>
+      <button type="button" data-action="insert" data-text="&quot;">"</button>
+      <button type="button" data-action="insert" data-text="=">=</button>
+      <button type="button" data-action="insert" data-text="&lt;">&lt;</button>
+      <button type="button" data-action="insert" data-text="&gt;">&gt;</button>
+    </div>
+  </section>
+
+  <section class="pane console-pane" aria-label="Output">
+    <div class="console-head">
+      <div class="tabs" role="tablist" aria-label="Output and debugger panels">
+        <button id="tabOutput" class="tab" role="tab" data-action="tab" data-tab="output" data-active="true" aria-selected="true" type="button">Output</button>
+        <button id="tabVars" class="tab" role="tab" data-action="tab" data-tab="vars" data-active="false" aria-selected="false" type="button">Variables</button>
+        <button id="tabStack" class="tab" role="tab" data-action="tab" data-tab="stack" data-active="false" aria-selected="false" type="button">Stack</button>
+        <button id="tabTrace" class="tab" role="tab" data-action="tab" data-tab="trace" data-active="false" aria-selected="false" type="button">Trace</button>
+        <button id="tabBps" class="tab" role="tab" data-action="tab" data-tab="bps" data-active="false" aria-selected="false" type="button">Breakpoints</button>
+      </div>
+      <button id="clearBtn" class="btn small" data-action="clear" type="button">Clear output</button>
+    </div>
+    <div id="status" class="status status-line" data-state="idle">Ready</div>
+    <div id="console" class="console" role="log" aria-live="polite"></div>
+    <div id="panelVars" class="console panel" hidden></div>
+    <div id="panelStack" class="console panel" hidden></div>
+    <div id="panelTrace" class="panel trace-panel" hidden>
+      <div class="panel-tools">
+        <button class="btn small" data-action="trace-clear" type="button">Clear trace</button>
+        <label class="check"><input id="traceStmts" type="checkbox" checked> Every statement</label>
+        <span id="traceInfo" class="note"></span>
+      </div>
+      <div id="traceList" class="trace-list"></div>
+    </div>
+    <div id="panelBps" class="console panel" hidden>
+      <div class="panel-tools">
+        <label class="check">Line <input id="bpLine" type="number" min="1" inputmode="numeric" class="bp-input"></label>
+        <button class="btn small" data-action="bp-add" type="button">Add</button>
+        <button class="btn small" data-action="bp-toggle-cursor" type="button">At cursor</button>
+        <button class="btn small" data-action="bp-clear" type="button">Clear all</button>
+      </div>
+      <div id="bpList" class="list"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<dialog id="dlgExamples">
+  <div class="dlg-head"><h2>Examples</h2><button class="btn small" data-action="close" type="button">Close</button></div>
+  <div class="dlg-body">
+    <h3 class="subhead">Single-file examples (added to the open project)</h3>
+    <div id="exampleList" class="list"></div>
+    <h3 class="subhead">Sample projects (replace the open project)</h3>
+    <div id="sampleList" class="list"></div>
+  </div>
+</dialog>
+
+<dialog id="dlgOpen">
+  <div class="dlg-head"><h2>Open</h2><button class="btn small" data-action="close" type="button">Close</button></div>
+  <div class="dlg-body">
+    <h3 class="subhead">Saved projects</h3>
+    <div id="projectList" class="list"></div>
+    <h3 id="legacyHead" class="subhead" hidden>Single files saved by earlier versions</h3>
+    <div id="fileList" class="list"></div>
+    <p class="note">Projects are stored in this browser only. Clearing browser data removes them, so use Project, then Export project, to keep a backup copy.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgName">
+  <div class="dlg-head"><h2 id="nameTitle">Name</h2><button class="btn small" data-action="name-cancel" type="button">Cancel</button></div>
+  <div class="dlg-body">
+    <label class="field"><span class="sr">Name</span><input id="nameInput" type="text" maxlength="80" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+    <p id="nameHint" class="note"></p>
+    <p id="nameError" class="form-error" role="alert"></p>
+    <button class="btn primary" data-action="name-ok" type="button">OK</button>
+  </div>
+</dialog>
+
+<dialog id="dlgProject">
+  <div class="dlg-head"><h2>Project</h2><button class="btn small" data-action="close" type="button">Close</button></div>
+  <div class="dlg-body">
+    <label class="field">
+      <span>Project name</span>
+      <input id="inpProjectName" type="text" maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="off">
+    </label>
+    <div class="btnrow">
+      <button class="btn" data-action="apply-project-name" type="button">Rename project</button>
+      <button class="btn" data-action="new-project" type="button">New project</button>
+    </div>
+    <h3 class="subhead">Keep your work</h3>
+    <div class="btnrow">
+      <button class="btn primary" data-action="save" type="button">Save in this browser</button>
+      <button class="btn" data-action="export-project" type="button">Export project file</button>
+      <button class="btn" data-action="import" type="button">Import project or .nf file</button>
+    </div>
+    <p id="storageInfo" class="note"></p>
+    <p class="note">An export is one .json file holding every source file. Browser storage can be cleared by the browser, so keep an exported copy of anything important.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgTests">
+  <div class="dlg-head"><h2>Test suite</h2>
+    <span><button class="btn small" data-action="tests" type="button">Run again</button>
+    <button class="btn small" data-action="close" type="button">Close</button></span></div>
+  <div class="dlg-body">
+    <div id="testSummary" class="tsummary" data-state="ok"></div>
+    <p class="note">Each test runs the real lexer, parser and interpreter in a fresh runtime. Your editor, saved files and console are not touched.</p>
+    <div id="testList"></div>
+  </div>
+</dialog>
+
+<dialog id="dlgSettings">
+  <div class="dlg-head"><h2>Settings</h2><button class="btn small" data-action="close" type="button">Close</button></div>
+  <div class="dlg-body">
+    <label class="field">
+      <span>Execution step limit</span>
+      <input id="inpSteps" type="number" min="1000" max="5000000" step="1000" inputmode="numeric">
+    </label>
+    <p class="note">A program stops with a LimitError after this many evaluation steps (1,000 to 5,000,000). The default is 200,000.</p>
+    <button class="btn primary" data-action="save-settings" type="button">Apply</button>
+  </div>
+</dialog>
+
+<dialog id="dlgDocs">
+  <div class="dlg-head"><h2>NodeFlow help</h2><button class="btn small" data-action="close" type="button">Close</button></div>
+  <div class="dlg-body help">
+    <label class="field"><span class="sr">Search help</span>
+      <input id="helpSearch" type="search" placeholder="Search functions and topics" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <div id="helpFilters" class="chips" role="group" aria-label="Help categories"></div>
+    <div id="helpCount" class="note"></div>
+    <div id="helpList"></div>
+  </div>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
