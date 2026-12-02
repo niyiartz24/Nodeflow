@@ -6,7 +6,7 @@
              8 Test suite  9 IDE (explorer, editor, console, events)
    ========================================================================= */
 
-const NF_VERSION = '1.0.0';
+const NF_VERSION = '1.0.1';   // keep equal to CACHE_VERSION in service-worker.js
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /* Configuration: every resource limit lives in this one object. */
@@ -1654,9 +1654,14 @@ const HELP = [
     'NodeFlow runs entirely in this page: no install, no account and no network. Write a program in the editor, tap Run, and read the result under Output. Tap Debug to step through a program, Files to work with several files, Save to keep the project in this browser, and Project, then Export project file, to make a backup.',
     'Your work is autosaved as you type, but a browser can clear its storage, so export a copy of anything important. Help has a reference for the language and every built-in function, and each example can be run in place or added to your project.',
   ], 'flow "My first program"\nlet name = "NodeFlow"\nsay "Hello, " + name + "!"\nfor n in [1, 2, 3] {\n    say n * n\n}', ['Hello, NodeFlow!', '1', '4', '9']),
+  TOPIC('install', 'About', 'Installing NodeFlow and using it offline', [
+    'NodeFlow can be installed like an app: it gets its own icon and opens full screen. Installing needs the page to be served over HTTPS (or from localhost). Android: open the browser menu and tap Install app (or Add to Home screen). Windows, Mac and Linux: use the install icon in the address bar of Chrome or Edge. iPhone and iPad: in Safari tap Share, then Add to Home Screen. When your browser offers it, an Install button also appears at the top of NodeFlow; if you dismiss it, it stays away for 14 days.',
+    'After the first visit over HTTPS, NodeFlow keeps its own files in an offline cache and starts without a network. It never needs the network to run programs. Your projects and working copy stay in the browser\'s own storage either way: installing, updating and clearing the offline cache never touch them.',
+    'When a new version has been published and downloaded, an Update button appears at the top; tapping it saves your working copy and reloads. On localhost the offline cache is off so that edits show at once (add ?pwa=1 to the address to test it); adding ?pwa=0 removes the offline cache. An installed app is not a downloaded program file: it is this same web page, kept on your device by the browser.',
+  ]),
   TOPIC('release', 'About', 'Release status: NodeFlow 1.0', [
     'NodeFlow 1.0 is the first stable release of the language and this editor. It has been checked in three ways: the built-in test suite (Run Tests) exercises the real lexer, parser, interpreter, module loader, project storage layer, debugger controller and Run controller; seeded randomised tests compare thousands of generated programs with independent calculations and with themselves under the debugger; and the project owner has used it on an Android phone.',
-    'Not verified: browsers and devices other than that Android phone (for example iPhone Safari, Firefox and desktop browsers), assistive technology such as screen readers, and very low-memory devices. No formal security audit has been carried out.',
+    'The installable app and offline start (version 1.0.1) were tested with simulated service-worker and install events and still need checking on real devices. Not verified: browsers and devices other than that Android phone (for example iPhone Safari, Firefox and desktop browsers), assistive technology such as screen readers, and very low-memory devices. No formal security audit has been carried out.',
     'Known limitations: there is no try/catch, no sort, no string indexing, no import renaming and no negative array indexes; there is no file or network access; code is read-only while a program runs or is being debugged; undo history is lost when you switch files; imports are not rewritten when a file is renamed; open NodeFlow in one tab at a time.',
   ]),
   TOPIC('quirks', 'About', 'Language notes: things that may surprise you', [
@@ -1958,6 +1963,59 @@ function lineFromY(y, boxTop, scrollTop, lineCount) {
   return line >= 1 && line <= lineCount ? line : null;
 }
 function caretLine(v, pos) { return v.slice(0, pos).split('\n').length; }
+
+/* ---------- 7d. Installation helpers (pure functions, so the tests can exercise them) ---------- */
+const INSTALL_SNOOZE_DAYS = 14;                       // after the user dismisses the install prompt, do not offer it again for this long
+const KEY_INSTALL_DISMISSED = 'nf.installDismissed';  // when the install prompt was last dismissed (a timestamp)
+// Should the Install button be visible? Only if the browser has offered an install prompt, NodeFlow is not already
+// installed or running as an app, and the user has not dismissed the prompt recently. Nothing else ever shows the button.
+function installOffer(s) {
+  if (!s.hasPrompt || s.standalone || s.installed) return false;
+  if (s.dismissedAt && s.now - s.dismissedAt < INSTALL_SNOOZE_DAYS * 86400000) return false;
+  return true;
+}
+// What to do with the service worker on this page load:
+//   'register'    set up the offline cache
+//   'unregister'  the address ends with ?pwa=0: remove the offline cache (a way out if anything ever looks stale)
+//   'development' on localhost the offline cache is OFF so that edits show up at once; add ?pwa=1 to test it there
+//   'unsupported' | 'insecure'  the browser cannot or will not run service workers here (for example file://)
+function serviceWorkerPlan(env) {
+  if (!env.hasSW) return 'unsupported';
+  const search = env.search || '';
+  if (/[?&]pwa=0(&|$)/.test(search)) return 'unregister';
+  if (!env.secure) return 'insecure';
+  const local = ['localhost', '127.0.0.1', '[::1]', '::1'].indexOf(env.hostname) !== -1;
+  if (local && !/[?&]pwa=1(&|$)/.test(search)) return 'development';
+  return 'register';
+}
+// Only caches that NodeFlow created (names starting nodeflow-v) may ever be deleted.
+function isNodeFlowCache(name) { return typeof name === 'string' && name.indexOf('nodeflow-v') === 0; }
+// Short manual installation steps for the browser described by a user-agent string.
+function installInstructions(ua, touchPoints) {
+  const u = String(ua || ''), touch = Number(touchPoints) || 0;
+  if (/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && touch > 1)) {
+    return { title: 'iPhone or iPad (Safari)', steps: ['Open NodeFlow in Safari.', 'Tap the Share button.', 'Choose Add to Home Screen, then tap Add.'], note: 'Other browsers on iOS cannot install web apps; use Safari.' };
+  }
+  if (/Android/.test(u) && /Firefox\//.test(u)) {
+    return { title: 'Android (Firefox)', steps: ['Open the Firefox menu.', 'Tap Install.', 'Confirm.'] };
+  }
+  if (/Android/.test(u)) {
+    return { title: 'Android (Chrome, Edge, Samsung Internet and similar)', steps: ['Open NodeFlow in the browser (the page must be served over HTTPS).', 'Open the browser menu (the three dots).', 'Tap Install app, or Add to Home screen.', 'Confirm. NodeFlow gets its own icon and opens full screen.'] };
+  }
+  if (/Edg\//.test(u)) {
+    return { title: 'Windows, Mac or Linux (Microsoft Edge)', steps: ['Open NodeFlow in Edge (the page must be served over HTTPS).', 'Click the install icon at the right end of the address bar, or open the menu (three dots), then Apps, then Install this site as an app.', 'Confirm.'] };
+  }
+  if (/Firefox\//.test(u)) {
+    return { title: 'Desktop Firefox', steps: ['Desktop Firefox cannot install web apps.', 'NodeFlow still works in a normal tab, and offline after the first visit.', 'To install it as an app, open the same address in Chrome or Edge.'] };
+  }
+  if (/Chrome\/|Chromium\//.test(u)) {
+    return { title: 'Windows, Mac or Linux (Chrome and other Chromium browsers)', steps: ['Open NodeFlow in the browser (the page must be served over HTTPS).', 'Click the install icon at the right end of the address bar, or open the menu (three dots), then Cast, save and share (or Save and share), then Install page as app.', 'Confirm.'] };
+  }
+  if (/Safari\//.test(u)) {
+    return { title: 'Mac (Safari 17 or later)', steps: ['Open NodeFlow in Safari.', 'Choose File, then Add to Dock.', 'Confirm.'] };
+  }
+  return { title: 'Other browsers', steps: ['Look for Install, Install app or Add to Home screen in the browser menu.', 'If there is none, this browser cannot install web apps. NodeFlow still works in a normal tab.'] };
+}
 
 /* ---------- 8. Test suite (runs the real lexer, parser and interpreter) ---------- */
 // Each case gets a fresh Interpreter through runProgram(); nothing touches the editor or saved files.
@@ -3135,7 +3193,7 @@ const TESTS = [
       }),
       T('L09', 'The version and release notes say what is and is not verified', () => {
         const rel = HELP.find((e) => e.id === 'release'), text = rel ? rel.text.join(' ') : '';
-        return { pass: NF_VERSION === '1.0.0' && /NodeFlow 1\.0/.test(rel.title) && /No formal security audit/.test(text) && /Not verified/.test(text) && /Known limitations/.test(text), expected: 'version 1.0.0; the About entry lists unverified areas, no audit and known limitations', actual: NF_VERSION };
+        return { pass: /^1\.0\.\d+$/.test(NF_VERSION) && /NodeFlow 1\.0/.test(rel.title) && /No formal security audit/.test(text) && /Not verified/.test(text) && /Known limitations/.test(text), expected: 'a 1.0.x version; the About entry lists unverified areas, no audit and known limitations', actual: NF_VERSION };
       }),
     ];
   })(),
@@ -3603,6 +3661,71 @@ const TESTS = [
       }),
     ];
   })(),
+
+  // ---- S. Installation logic (the page-side decisions; the service worker itself is checked separately, see the README)
+  ...(() => {
+    const S = 'S. Installation';
+    const T = (id, name, fn) => ({ id, name, category: S, check: fn });
+    const r = (pass, expected, actual) => ({ pass, expected, actual });
+    const DAY = 86400000, now = 1000 * DAY;
+    return [
+      T('S01', 'The Install button appears only when it is honest to offer it', () => {
+        const base = { hasPrompt: true, standalone: false, installed: false, dismissedAt: 0, now };
+        const cases = [
+          [{}, true, 'prompt available'], [{ hasPrompt: false }, false, 'no prompt: no button'], [{ standalone: true }, false, 'already running as an app'], [{ installed: true }, false, 'just installed'],
+          [{ dismissedAt: now - 1 * DAY }, false, 'dismissed yesterday'], [{ dismissedAt: now - 13 * DAY }, false, 'dismissed 13 days ago'], [{ dismissedAt: now - 15 * DAY }, true, 'dismissed 15 days ago'],
+          [{ dismissedAt: now + DAY }, false, 'clock moved back'], [{ hasPrompt: false, standalone: true, installed: true }, false, 'nothing applies'],
+        ];
+        const bad = cases.filter(([o, want]) => installOffer(Object.assign({}, base, o)) !== want).map((c) => c[2]);
+        return r(!bad.length, 'nine situations decided correctly', bad.join('; ') || 'all correct');
+      }),
+      T('S02', 'Service-worker registration plan: where the offline cache is and is not set up', () => {
+        const cases = [
+          [{ hasSW: false, secure: false, hostname: 'x', search: '' }, 'unsupported'], [{ hasSW: false, secure: true, hostname: 'example.org', search: '' }, 'unsupported'],
+          [{ hasSW: true, secure: true, hostname: 'example.org', search: '' }, 'register'], [{ hasSW: true, secure: true, hostname: 'user.github.io', search: '?x=1' }, 'register'],
+          [{ hasSW: true, secure: true, hostname: 'example.org', search: '?pwa=10' }, 'register'], [{ hasSW: true, secure: false, hostname: 'example.org', search: '' }, 'insecure'],
+          [{ hasSW: true, secure: true, hostname: 'localhost', search: '' }, 'development'], [{ hasSW: true, secure: true, hostname: '127.0.0.1', search: '' }, 'development'], [{ hasSW: true, secure: true, hostname: '[::1]', search: '' }, 'development'],
+          [{ hasSW: true, secure: true, hostname: 'localhost', search: '?pwa=1' }, 'register'], [{ hasSW: true, secure: true, hostname: 'localhost', search: '?a=b&pwa=1' }, 'register'], [{ hasSW: true, secure: true, hostname: 'localhost', search: '?pwa=10' }, 'development'],
+          [{ hasSW: true, secure: true, hostname: 'example.org', search: '?pwa=0' }, 'unregister'], [{ hasSW: true, secure: true, hostname: 'localhost', search: '?a=1&pwa=0' }, 'unregister'], [{ hasSW: true, secure: false, hostname: 'example.org', search: '?pwa=0' }, 'unregister'],
+        ];
+        const bad = cases.filter(([env, want]) => serviceWorkerPlan(env) !== want).map((c) => JSON.stringify(c[0]) + ' -> ' + serviceWorkerPlan(c[0]));
+        return r(!bad.length, 'fifteen environments planned correctly', bad.join(' | ') || 'all correct');
+      }),
+      T('S03', 'Only NodeFlow\'s own caches may be deleted', () => {
+        const yes = ['nodeflow-v1-0-1', 'nodeflow-v2', 'nodeflow-v1-0-1-test'], no = ['other-cache', 'nodeflow-data', 'nodeflow', '', 'xnodeflow-v1', 'workbox-precache-v2', 'my-nodeflow-v1', null, undefined, 5];
+        const bad = yes.filter((n) => !isNodeFlowCache(n)).concat(no.filter((n) => isNodeFlowCache(n)).map(String));
+        return r(!bad.length, 'three NodeFlow names match, ten other names do not', bad.join(', ') || 'all correct');
+      }),
+      T('S04', 'Manual installation steps exist for each kind of browser', () => {
+        const UA = {
+          androidChrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          samsung: 'Mozilla/5.0 (Linux; Android 13; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36',
+          androidFirefox: 'Mozilla/5.0 (Android 14; Mobile; rv:121.0) Gecko/121.0 Firefox/121.0',
+          winChrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          winEdge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0',
+          winFirefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0',
+          iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1',
+          macSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15',
+          other: 'SomethingElse/1.0',
+        };
+        const got = (k, touch) => installInstructions(UA[k], touch);
+        const text = (k, touch) => { const g = got(k, touch); return g.title + ' ' + g.steps.join(' ') + ' ' + (g.note || ''); };
+        const ok = /Android/.test(got('androidChrome').title) && /Install app/.test(text('androidChrome')) && /Android/.test(got('samsung').title)
+          && /Firefox/.test(got('androidFirefox').title) && /Install\./.test(text('androidFirefox'))
+          && /install icon/.test(text('winChrome')) && !/Edge/.test(got('winChrome').title) && /Edge/.test(got('winEdge').title)
+          && /cannot install/.test(text('winFirefox')) && /Share/.test(text('iphone')) && /Add to Home Screen/.test(text('iphone'))
+          && /iPhone or iPad/.test(got('macSafari', 5).title) && /Add to Dock/.test(text('macSafari', 0)) && /Look for Install/.test(text('other'))
+          && Object.keys(UA).every((k) => got(k).steps.length >= 2 && got(k).steps.every((t) => t.length > 5));
+        return r(ok, 'sensible steps for Android, Windows (Chrome, Edge, Firefox), iPhone, iPad-as-Mac, macOS Safari and unknown browsers', ok ? 'all sensible' : Object.keys(UA).map((k) => k + ': ' + got(k).title).join(' | '));
+      }),
+      T('S05', 'The Help explains installing and offline use, and the version matches the cache version rules', () => {
+        const e = HELP.find((x) => x.id === 'install');
+        const text = e ? e.text.join(' ') : '';
+        const ok = !!e && /HTTPS/.test(text) && /Android/.test(text) && /Add to Home Screen/.test(text) && /offline/.test(text) && /never touch/.test(text) && /14 days/.test(text) && /\?pwa=0/.test(text) && /^\d+\.\d+\.\d+$/.test(NF_VERSION);
+        return r(ok, 'an install topic covering HTTPS, Android, iOS, offline use, data safety, the 14-day snooze and ?pwa=0; a plain x.y.z version', ok ? 'complete' : 'incomplete');
+      }),
+    ];
+  })(),
 ];
 
 const lineText = (e) => 'category ' + e.category + (e.kind ? ', kind ' + e.kind : '') + (e.stage ? ', stage ' + e.stage : '') + (e.file ? ', file ' + e.file : '') +
@@ -3686,6 +3809,7 @@ const el = {
   traceList: $('traceList'), traceInfo: $('traceInfo'), traceStmts: $('traceStmts'), bpList: $('bpList'), bpLine: $('bpLine'), clearBtn: $('clearBtn'),
   tabs: { output: $('tabOutput'), vars: $('tabVars'), stack: $('tabStack'), trace: $('tabTrace'), bps: $('tabBps') },
   runStop: $('runStop'), runBtn: $('runBtn'), runFileBtn: $('runFileBtn'), debugBtn: $('debugBtn'),
+  installBtn: $('installBtn'), updateBtn: $('updateBtn'),
 };
 const KEY_WORKSPACE = 'nf.workspace', KEY_LEGACY_DRAFT = 'nf.current', KEY_FILES = 'nf.files', KEY_SETTINGS = 'nf.settings';
 const MAX_IMPORT_BYTES = 2000000;
@@ -4596,6 +4720,14 @@ function helpEntry(e, open) {
     e.notes.forEach((n) => { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
     det.appendChild(ul);
   }
+  if (e.id === 'install') {   // concise manual steps for the browser being used (for browsers that cannot show an Install button)
+    const ins = installInstructions(typeof navigator !== 'undefined' ? navigator.userAgent : '', typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0);
+    const l = document.createElement('div'); l.className = 'hlabel'; l.textContent = 'For this browser: ' + ins.title; det.appendChild(l);
+    const ol = document.createElement('ol'); ol.className = 'hlist';
+    ins.steps.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ol.appendChild(li); });
+    det.appendChild(ol);
+    if (ins.note) { const p = document.createElement('p'); p.className = 'htext'; p.textContent = ins.note; det.appendChild(p); }
+  }
   if (e.example || e.files) {
     if (e.files) Object.keys(e.files).forEach((f) => det.append(...codeBlock('File: ' + f + (f === e.main ? ' (main)' : ''), e.files[f])));
     else det.append(...codeBlock('Example', e.example));
@@ -4643,6 +4775,70 @@ function addHelpExample(id) {
   $('dlgDocs').close();
   refreshAll(); showEmpty();
   toast('Added ' + path + '. Tap Run file to run it (Run starts the main file).');
+}
+
+/* ---- Installation and updates (the installable app; every piece is optional and never blocks the editor) ---- */
+let installPrompt = null;   // the browser's deferred install prompt, if it offered one (it can be used only once)
+let appInstalled = false;
+let updateReady = false;    // a newer version has been downloaded and is waiting for the user to tap Update
+let lastUpdateCheck = Date.now();
+function standaloneNow() {
+  const media = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+  return media || (typeof navigator !== 'undefined' && navigator.standalone === true);   // navigator.standalone is the iOS way
+}
+function refreshInstallButton() {
+  const dismissedAt = Number(kv.get(KEY_INSTALL_DISMISSED, 0)) || 0;
+  el.installBtn.hidden = !installOffer({ hasPrompt: !!installPrompt, standalone: standaloneNow(), installed: appInstalled, dismissedAt, now: Date.now() });
+  el.updateBtn.hidden = !updateReady;
+}
+async function installApp() {
+  const prompt = installPrompt;
+  if (!prompt) { openHelp(); return; }   // the button is only visible with a prompt; this is a safety net
+  installPrompt = null;
+  refreshInstallButton();
+  prompt.prompt();
+  const choice = await prompt.userChoice;
+  if (choice && choice.outcome === 'accepted') toast('Installing NodeFlow...');
+  else { kv.set(KEY_INSTALL_DISMISSED, Date.now()); toast('Not installed. You can install NodeFlow later from Help, Installing NodeFlow.'); }
+  refreshInstallButton();
+}
+function applyUpdate() {
+  if (runSess || debugActive()) { toast('Stop the running program first, then tap Update.', true); return; }
+  syncActive();
+  persistWorkspace();   // the working copy is saved before the page reloads into the new version
+  location.reload();
+}
+async function removeOfflineCache() {   // ?pwa=0: unregister the service worker and delete NodeFlow's caches (and only those)
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+    const names = typeof caches !== 'undefined' ? await caches.keys() : [];
+    await Promise.all(names.filter(isNodeFlowCache).map((n) => caches.delete(n)));
+    toast('NodeFlow offline cache removed. Reload the page.');
+  } catch (e) { toast('Could not remove the offline cache: ' + ((e && e.message) || e), true); }
+}
+function registerServiceWorker() {
+  const plan = serviceWorkerPlan({ hasSW: typeof navigator !== 'undefined' && 'serviceWorker' in navigator, secure: window.isSecureContext === true, hostname: location.hostname, search: location.search });
+  if (plan === 'unregister') { removeOfflineCache(); return; }
+  if (plan !== 'register') return;   // unsupported, insecure (file://) or local development: NodeFlow simply runs without an offline cache
+  const hadController = !!navigator.serviceWorker.controller;   // false on the very first visit: that is an install, not an update
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || updateReady) return;
+    updateReady = true;
+    refreshInstallButton();
+    toast('A new version of NodeFlow is ready. Tap Update when you are ready.');
+  });
+  navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => { lastUpdateCheck = Date.now(); reg.update().catch(() => { /* offline: try again later */ }); };
+    setInterval(check, 3600000);   // an installed app can stay open for days: look for a new version every hour
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 600000) check(); });
+  }).catch((e) => { if (typeof console !== 'undefined') console.warn('NodeFlow: the offline cache could not be set up (' + ((e && e.message) || e) + '). The editor works normally.'); });
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; refreshInstallButton(); });   // we show our own button instead of the browser's mini-bar
+window.addEventListener('appinstalled', () => { appInstalled = true; installPrompt = null; refreshInstallButton(); toast('NodeFlow is installed.'); });
+if (typeof window.matchMedia === 'function') {
+  const mq = window.matchMedia('(display-mode: standalone)');
+  if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', refreshInstallButton);
 }
 
 /* Test suite dialog: runs the suite and renders results as text (never as HTML) */
@@ -4728,6 +4924,8 @@ function handle(a, t) {
     case 'run': run(); break;
     case 'run-file': run(project.active); break;
     case 'run-stop': stopRun(); break;
+    case 'install': return installApp();
+    case 'update-app': applyUpdate(); break;
     case 'toggle-explorer': toggleExplorer(); break;
     case 'new': case 'new-file': return newFile();
     case 'open': fillOpen(); openDlg('dlgOpen'); break;
@@ -4831,5 +5029,8 @@ window.addEventListener('storage', (e) => {
   showEmpty();
   setTab('output');
   renderVars(); renderStack(); renderTrace();
+  refreshInstallButton();
+  if (document.readyState === 'complete') registerServiceWorker();
+  else window.addEventListener('load', registerServiceWorker);   // never delays the editor appearing
   storePromise.then((st) => { if (!st.persistent) toast('This browser has no persistent project storage. Use Export project to keep your work.', true); });
 })();

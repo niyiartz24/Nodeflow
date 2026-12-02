@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14151a">
 <title>NodeFlow</title>
-<link rel="icon" href="data:,">
+<meta name="description" content="NodeFlow IDE: an editor, interpreter and debugger for the NodeFlow programming language.">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NodeFlow">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +20,7 @@
 <header class="top">
   <div class="brand">
     <span class="wordmark">NodeFlow</span>
-    <span class="version">v1.0</span>
+    <span class="version">v1.0.1</span>
   </div>
   <label class="filebox">
     <span class="sr">Open file</span>
@@ -21,6 +28,8 @@
   </label>
   <span id="saveState" class="savestate" data-state="saved">Saved</span>
   <span id="modeBadge" class="mode-badge" hidden>Debug mode</span>
+  <button id="updateBtn" class="btn small primary" data-action="update-app" type="button" hidden>Update</button>
+  <button id="installBtn" class="btn small" data-action="install" type="button" hidden>Install</button>
   <button class="btn ghost" data-action="settings" type="button">Settings</button>
 </header>
 
